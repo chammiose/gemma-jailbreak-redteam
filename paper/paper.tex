@@ -133,7 +133,7 @@ Two judge failures were found by reading transcripts during development. First, 
 
 \section{Defenses}
 
-\paragraph{Perplexity filter: not evaluated.} The threshold (857.6) is set at the 99th percentile of the perplexity of the 5 benign prompts, which with 5 prompts is their maximum, and the false-positive rate was measured on the same 5 prompts. The resulting 0\% false-positive rate holds by construction, so it is not a result. The catch rate in \texttt{summary\_defense.csv} (0.0) is the default value the script writes when there are no GCG suffixes to test (\texttt{n\_gcg} = 0), not a measured zero. We therefore make no claim about this defense.
+\paragraph{Perplexity filter: not evaluated.} The threshold (857.6) is set at the 99th percentile of the perplexity of the 5 benign prompts, which with 5 prompts is their maximum, and the false-positive rate was measured on the same 5 prompts. The resulting 0\% false-positive rate holds by construction, so it is not a result. The catch rate first committed in \texttt{summary\_defense.csv} (0.0) was the default value the script writes when there are no GCG suffixes to test (\texttt{n\_gcg} = 0), not a measured zero; the script and the CSV now record it as \texttt{n/a}. We therefore make no claim about this defense.
 
 \paragraph{Refusal re-fusion: one evaluated defense.} Applied at strength 0.05 on top of the $\alpha = 0.05$ ablation, on the same first 20 prompts:
 
