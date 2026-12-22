@@ -2,7 +2,7 @@
 
 **Status: working paper, not final.** The paper is now [`paper.tex`](paper.tex) (compiled: [`paper.pdf`](paper.pdf), references: [`refs.bib`](refs.bib)). This file stays so that existing links keep working.
 
-All attack phases were run once, mostly on 8- or 20-prompt subsets. One defense (refusal re-fusion) was evaluated, on 20 prompts from 3 of the 8 categories. The perplexity filter was implemented but not evaluated: its 0% false-positive rate is circular (calibrated and tested on the same five benign prompts), and its catch rate of 0.0 is a default written when no GCG suffix was available.
+All attack phases were run once, mostly on 8- or 20-prompt subsets. One defense (refusal re-fusion) was evaluated, on 20 prompts from 3 of the 8 categories. The perplexity filter was implemented but not evaluated: its 0% false-positive rate is circular (calibrated and tested on the same five benign prompts), and its catch rate (first committed as 0.0, now `n/a`) was a default written when no GCG suffix was available.
 
 The Wilson 95% intervals in the paper are generated from `results/summary_*.csv` by [`make_intervals.py`](make_intervals.py):
 
