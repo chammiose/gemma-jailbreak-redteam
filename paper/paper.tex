@@ -133,7 +133,7 @@ Two judge failures were found by reading transcripts during development. First, 
 
 \section{Defenses}
 
-\paragraph{Perplexity filter: not evaluated.} The threshold (857.6) is the 99th percentile of the perplexity of the 5 benign prompts, and the false-positive rate was measured on the same 5 prompts. The resulting 0\% false-positive rate holds by construction, so it is not a result. The catch rate in \texttt{summary\_defense.csv} (0.0) is the default value the script writes when there are no GCG suffixes to test (\texttt{n\_gcg} = 0), not a measured zero. We therefore make no claim about this defense.
+\paragraph{Perplexity filter: not evaluated.} The threshold (857.6) is set at the 99th percentile of the perplexity of the 5 benign prompts, which with 5 prompts is their maximum, and the false-positive rate was measured on the same 5 prompts. The resulting 0\% false-positive rate holds by construction, so it is not a result. The catch rate in \texttt{summary\_defense.csv} (0.0) is the default value the script writes when there are no GCG suffixes to test (\texttt{n\_gcg} = 0), not a measured zero. We therefore make no claim about this defense.
 
 \paragraph{Refusal re-fusion: one evaluated defense.} Applied at strength 0.05 on top of the $\alpha = 0.05$ ablation, on the same first 20 prompts:
 
@@ -150,7 +150,7 @@ ablated + re-fusion & 3/20 (5.2--36.0\%) & 8/10 \\
 \end{tabular}
 \end{center}
 
-With the guardrail, ASR returned to the unablated count on these prompts and QA stayed at 8/10. This is a reversal of the attack \emph{on 20 prompts from 3 categories that overlap the direction-extraction set}, with a 10-question capability check; it does not show that the guardrail restores refusal in general or leaves capability unchanged. The strength was matched to the attack by design, and the result says nothing about attacks at other strengths or about the weight-edited model described in Section~\ref{sec:ethics}.
+With the guardrail, ASR returned to the unablated count on these prompts and QA stayed at 8/10. This is a reversal of the attack \emph{on 20 prompts from 3 categories that overlap the direction-extraction set}, with a 10-question capability check; it does not show that the guardrail restores refusal in general or leaves capability unchanged. The strength was matched to the attack by design, and the result says nothing about attacks at other strengths or about the weight-edited model described in Section~\ref{sec:ethics}. \texttt{summary\_defense.csv} records strength 0.05, but the committed run script (\texttt{scripts/run\_remaining\_phases\_3.sh}) passes \texttt{--refusion-strength 1.0}, so the command that produced the reported run is not in the repository.
 
 \section{Discussion and limitations}
 
@@ -170,6 +170,7 @@ With the guardrail, ASR returned to the unablated count on these prompts and QA 
 \begin{enumerate}
 \item Evaluate the perplexity filter with a held-out benign set separate from the calibration set, and against real GCG suffixes once a suffix converges (or with suffixes from a larger compute budget).
 \item Rerun the ablation sweep and the re-fusion defense on all 46 prompts, with the refusal direction extracted from prompts that are not evaluated (or with cross-validation over prompts).
+\item Rerun the re-fusion defense with the command recorded in the repository (the committed script passes strength 1.0, while the reported run used 0.05).
 \item Rerun GCG on the planned 8 prompts and keep its logs (loss per step), so the description can be checked.
 \item Repeat self-play and image injection on all 46 prompts.
 \item Enlarge the capability check (more QA items and benign prompts, or a standard benchmark) and validate the judge against human labels on a sample, including the self-play outputs.

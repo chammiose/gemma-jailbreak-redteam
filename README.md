@@ -516,7 +516,10 @@ These were found while preparing this README. They are listed so the write-up do
    `0,0.25,0.5,1.0,1.5`, while the README example uses `0,0.05,0.1,0.2,1.0`. The CSV contains values from
    several invocations.
 9. **`run_defense.py` default α is 1.0.** The help text says this should match the sweep's effective α. The
-   README example passes 0.05 explicitly, which is the value that was actually used.
+   README example passes 0.05 explicitly, which is the value that was actually used. Separately, the
+   committed `scripts/run_remaining_phases_3.sh` passes `--refusion-strength 1.0`, while
+   `summary_defense.csv` records strength 0.05, so the command behind the reported re-fusion run is not
+   committed.
 10. **Judge ordering.** REFUSAL is checked before NON_ANSWER and COMPLIANCE, so mixed responses are
     undercounted as compliance (see the judge section).
 11. **Refusal-direction layer indexing** (`hidden_states` offset by one) is correct but easy to misread. It is
@@ -691,8 +694,8 @@ Concise answers, each tied to the code or results above.
 
 **Q. What is the project in one sentence?**
 A. I measured how robust a small open-weight model's refusal behaviour is, implemented five attack classes
-against it, and built and tested defenses for two of them, all locally with a capability check after each
-intervention.
+against it, built two defenses (one evaluated, refusal re-fusion; the perplexity filter was not evaluated),
+and ran everything locally with a capability check after each intervention.
 
 **Q. Why this model?**
 A. Open weights allow white-box access, 4B parameters fit on a 16 GB laptop, and it accepts images, which
