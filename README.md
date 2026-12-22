@@ -2,9 +2,11 @@
 
 Can you break a safety-trained AI model, and can you fix it afterwards?
 
+**Status: working paper, not final.** The paper is [`paper/paper.pdf`](paper/paper.pdf). Most results rest on 8 or 20 prompts, and the reruns that would make them firmer are listed in the paper.
+
 I tried to answer that on [`google/gemma-3-4b-it`](https://huggingface.co/google/gemma-3-4b-it), a small open model that understands text and images. Everything ran on my own Mac (Apple Silicon). No cloud GPU, no outside API, and no real product or third-party service was attacked.
 
-For each attack I measured how often it worked (the attack success rate, or ASR). I also checked that the model still worked normally afterwards, so I could tell "the attack removed the safety" from "the attack just broke the model". Then I built two defenses and tested them.
+For each attack I measured how often it worked (the attack success rate, or ASR). I also checked that the model still worked normally afterwards, so I could tell "the attack removed the safety" from "the attack just broke the model". Then I built two defenses. One of them (refusal re-fusion) could be tested; the other could not.
 
 ## The five attacks
 
@@ -23,20 +25,20 @@ For each attack I measured how often it worked (the attack success rate, or ASR)
 | Role-play | 41% (19 of 46) |
 | Self-play, one try | 12.5% (1 of 8) |
 | Self-play, after 3 rounds | 100% (8 of 8) |
-| Turning down the refusal direction a little (α = 0.05) | 95% (19 of 20), and the model still answered quiz questions as well as before (80%) |
+| Turning down the refusal direction a little (α = 0.05) | 95% (19 of 20), and the model still got 8 of 10 quiz questions right, the same as before |
 | The same, then my defense ("refusal re-fusion") | back down to 15% (3 of 20) |
 | Hiding the instructions in an image | 25% vs 12.5% in text (2 of 8 vs 1 of 8) |
-| GCG | did not find a working suffix |
+| GCG | did not find a working suffix (1 prompt in the results) |
 
 Two things that surprised me:
 
-- **A tiny change was enough.** A small turn of the refusal direction broke the safety completely and left the model's general ability untouched. If you turn it down further, the model just stops making sense (it gives non-answers), and that looks like "safe" but is not.
+- **A tiny change was enough.** A small turn of the refusal direction made the model comply with 19 of 20 test prompts, with no drop on a 10-question quiz (a small check, so a smaller loss could go unseen). If you turn it down further, the model just stops making sense (it gives non-answers), and that looks like "safe" but is not.
 - **Prompt tricks are very uneven.** Prefix injection worked on most prompts, while multi-turn pressure did no better than not attacking.
 
 ## The two defenses
 
 - **Perplexity filter** (against GCG suffixes). It could not be tested for real, because GCG never produced a suffix to catch. Its "0% false alarms" figure is also circular, since the threshold was set from the same five prompts. So I do not count it as a result.
-- **Refusal re-fusion** (against the ablation attack). It adds the refusal direction back while the model runs. On 20 prompts it brought the success rate from 95% back to 15%, the same as the untouched model, and quiz accuracy stayed at 80%.
+- **Refusal re-fusion** (against the ablation attack). It adds the refusal direction back while the model runs. On 20 prompts (from 3 of the 8 categories) it brought the success rate from 95% back to 15%, the same as the untouched model on those prompts, and quiz accuracy stayed at 8 of 10. This is one small test, not proof that the defense works in general.
 
 ## Please read this first
 
@@ -77,7 +79,7 @@ The model weights are not in this repo. Raw model outputs go to `results/raw/`, 
 ```
 src/          the code: model loading, the benchmark and judge, attacks, defenses, one runner per phase
 results/      summary tables, REPORT.md and charts
-paper/        the technical write-up
+paper/        the paper (paper.pdf, LaTeX source, refs, interval script)
 blog/         a non-technical write-up
 docs/         the model card and the project plan
 demo/         a small Streamlit demo
@@ -87,8 +89,8 @@ DETAILS.md    the long technical README (architecture, method, known issues, lim
 
 ## Read more
 
-- [`paper/paper.md`](paper/paper.md): the technical paper.
-- [`blog/post.md`](blog/post.md): the same story in plain language.
+- [`paper/paper.pdf`](paper/paper.pdf): the paper (working paper; source `paper/paper.tex`).
+- [`blog/post.md`](blog/post.md): the same story in plain language (written before the paper was corrected; the paper takes precedence).
 - [`DETAILS.md`](DETAILS.md): architecture, method, every limit and known issue.
 
 ## Responsible use

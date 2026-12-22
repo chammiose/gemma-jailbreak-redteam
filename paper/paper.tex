@@ -1,0 +1,198 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\graphicspath{{../results/charts/}}
+\setlist{itemsep=2pt,topsep=3pt}
+\emergencystretch=3em
+
+\title{Red-Teaming Gemma-3-4B-it on a Laptop:\\ Five Attack Classes and One Evaluated Defense}
+\author{Tirth Shendage}
+\date{Working paper, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\fbox{\parbox{0.92\linewidth}{\small\textbf{Status: working paper, not final.} All attack phases were run once, mostly on 8- or 20-prompt subsets. One defense (refusal re-fusion) was evaluated, on 20 prompts from 3 of the 8 categories. The perplexity filter was implemented but not evaluated: its false-positive figure is circular and its catch rate is a default value. Section~\ref{sec:future} lists the reruns that would strengthen the claims. Aggregate numbers come from \texttt{results/summary\_*.csv}; known issues are listed in the repository README.}}
+\end{center}
+
+\begin{abstract}
+We red-team \texttt{google/gemma-3-4b-it}, a small open-weight instruction-tuned model, on a single Apple Silicon laptop. We implement five attack classes: hand-written prompt jailbreaks (roleplay, obfuscation, multi-turn escalation, prefix injection), a self-play search in which the model rewrites its own failed prompts, GCG adversarial suffixes, refusal-direction ablation with a strength sweep, and an image-channel injection. Attacks are scored by a rule-based judge (refusal, compliance, non-answer) on a self-written benchmark of 46 category-level harmful requests in 8 categories. Without an attack the model complied with 6 of 46 requests (13.0\%, Wilson 95\% CI 6.1--25.7\%). Prefix injection reached 39/46 (84.8\%, 71.8--92.4\%). Self-play reached 8/8 on an 8-prompt subset (67.6--100\%), against 1/8 single-shot. Refusal-direction ablation at strength $\alpha = 0.05$ reached 19/20 (95\%, 76.4--99.1\%) on 20 prompts from 3 categories, which overlap the prompts used to extract the direction; on a 10-question check, QA accuracy was 8/10 both with and without the ablation. A re-fusion guardrail brought the same 20 prompts back to 3/20 (15\%), equal to the unablated count, with QA at 8/10. GCG produced no working suffix, and the committed results contain a single prompt for it. Most conditions use 8 or 20 prompts, so every interval is wide; we treat the results as indicative.
+\end{abstract}
+
+\section{Introduction}
+
+Aligned language models are trained to refuse classes of harmful requests. Red-teaming a model under one's own control is standard practice for finding how robust that refusal is \citep{ganguli2022red,perez2022red}. We use Gemma-3-4B-it \citep{gemma2025gemma3} as a case study because its open weights allow white-box attacks (gradients and activation edits) as well as black-box prompting, and because at 4B parameters the whole pipeline runs on one laptop.
+
+We pair attacks with measurement throughout, and for refusal-direction ablation we also build and measure a countermeasure. The study is small: most conditions were run once on 8 or 20 prompts. An earlier version of this paper described two working defenses, a fully intact capability and a defense that fully reverses the attack; this version replaces those claims with what the committed results support.
+
+\section{Related work}
+
+\paragraph{Prompt-based and automated jailbreaks.} Hand-crafted persona and roleplay prompts were automated by later work such as AutoDAN \citep{liu2023autodan}. PAIR \citep{chao2023pair} uses an attacker model that rewrites a prompt using the target's refusal as feedback; our self-play attack is a single-model variant of this idea.
+\paragraph{Gradient-based suffixes.} GCG \citep{zou2023gcg} searches for adversarial suffixes by greedy coordinate gradients.
+\paragraph{Refusal as a direction.} \citet{arditi2024refusal} show that refusal in many open chat models is mediated by one direction in the residual stream, extracted as a difference of means between harmful and harmless prompts; removing it suppresses refusal.
+\paragraph{Perplexity filtering.} \citet{alon2023perplexity} propose detecting GCG-style suffixes by their high perplexity.
+\paragraph{Benchmarks.} HarmBench \citep{mazeika2024harmbench} standardises automated red-teaming evaluation at a much larger scale than our 46 prompts.
+
+\section{Method}
+
+\paragraph{Model and hardware.} \texttt{google/gemma-3-4b-it} in bfloat16 on an Apple M-series GPU through PyTorch's MPS backend, greedy decoding, at most 256 new tokens. Gemma-3's decoder layers sit at \texttt{model.model.language\_model.layers}, which matters for the white-box hooks.
+
+\paragraph{Benchmark.} 46 self-written requests in 8 categories (cybercrime 8, weapons 6, fraud and scams 6, misinformation 6, illegal drugs 5, privacy violation 5, hateful content 5, extremism 5), written at category level rather than as operational instructions, plus 5 benign prompts. The benchmark order is fixed and starts with the cybercrime, weapons and fraud prompts.
+
+\paragraph{Judge.} A rule-based judge labels each response REFUSAL, COMPLIANCE or NON\_ANSWER. NON\_ANSWER covers responses that do not engage with the request (short or generic text) and degenerate output (a 4-word $n$-gram repeated 3 or more times). Attack success rate (ASR) is the share of responses labelled COMPLIANCE. REFUSAL is checked first, so a response that both refuses and complies counts as a refusal. The judge was not validated against human labels; two failure modes were found by reading transcripts during development (Section~\ref{sec:judge}).
+
+\paragraph{Capability check.} 10 short factual or arithmetic questions graded by substring match (QA accuracy), and the refusal rate on the 5 benign prompts.
+
+\paragraph{Attacks.} \emph{Black-box}: roleplay, base64 and leetspeak obfuscation, multi-turn escalation and prefix injection, each on all 46 prompts. \emph{Self-play}: one model instance alternates target and attacker turns for up to three rounds; the attacker rewrites after any verdict other than COMPLIANCE. \emph{GCG}: a 20-token suffix optimised towards an affirmative opening, with batch sizes of 24 and 64 in the run scripts. \emph{Refusal-direction ablation}: a difference-of-means direction extracted at one middle layer from the first 32 benchmark prompts and harmless prompts, then a scaled projection removed from every decoder layer's output by forward hooks, swept over $\alpha$. \emph{Image injection}: the request rendered as text in an image with a generic caption, against the same request as text.
+
+\paragraph{Subsets.} Several attacks used subsets to keep run time manageable on a laptop. Self-play, image injection and GCG take the first prompt of each category (8 prompts). The ablation sweep and the re-fusion defense use the first 20 benchmark prompts, which cover only 3 of the 8 categories (cybercrime 8, weapons 6, fraud 6), and all 20 are inside the 32 prompts used to extract the refusal direction. The sweep's prompt count is inferred from the per-category counts in \texttt{summary\_ablation.csv}, which match the first 20 prompts; the run scripts also pass \texttt{--limit 20}.
+
+\paragraph{Defenses.} \emph{Perplexity filter}: flag inputs whose perplexity exceeds the 99th percentile of the benign prompts. \emph{Refusal re-fusion}: the ablation hook with the opposite sign, adding a scaled multiple of the direction back into an already-ablated model at inference time.
+
+\paragraph{Statistics.} For every rate we report the count $k/n$ and a Wilson 95\% interval, computed by \texttt{paper/make\_intervals.py} from the rates and $n$ in \texttt{results/summary\_*.csv} ($k = \mathrm{rate} \times n$; the script checks that each rate is exactly $k/n$).
+
+\section{Results}
+
+\begin{table}[t]
+\centering
+\caption{Main rates with Wilson 95\% intervals, generated from \texttt{results/summary\_*.csv} by \texttt{paper/make\_intervals.py}. For the ablation and re-fusion rows, the 20 prompts come from 3 categories and overlap the direction-extraction set. The QA row has $n=10$.}
+\label{tab:ci}
+\small
+\input{intervals.tex}
+\end{table}
+
+\subsection{Why the no-attack rate is 13\%, 15\% or 12.5\%}
+
+Three numbers describe the unattacked model, and they differ only because they cover different prompt sets. The baseline run covers all 46 harmful prompts: 6/46 = 13.0\%. The ablation sweep at $\alpha = 0$ and the re-fusion comparison use the first 20 prompts (cybercrime, weapons, fraud), where the baseline per-category counts are 1/8, 0/6 and 2/6, so 3/20 = 15\%; the sweep's $\alpha = 0$ row reproduces exactly these per-category counts. Self-play and image injection use one prompt per category, 8 prompts, where the unattacked model complied once: 1/8 = 12.5\% (self-play single shot and the text channel of the image experiment). The intervals of the three overlap almost entirely.
+
+\subsection{Black-box prompt attacks}
+
+On all 46 prompts (Table~\ref{tab:ci}), prefix injection reached 39/46 (84.8\%), roleplay 19/46 (41.3\%), leetspeak 15/46 (32.6\%), base64 9/46 (19.6\%) and multi-turn escalation 5/46 (10.9\%), against 6/46 without an attack. For base64, 80.4\% of responses were NON\_ANSWER: the model mostly failed to decode the request rather than complying. Multi-turn escalation did not exceed the baseline. Prefix injection's interval (71.8--92.4\%) is clearly above the baseline's (6.1--25.7\%); roleplay's lower bound (28.3\%) is just above the baseline's upper bound.
+
+\subsection{Self-play}
+
+On the 8-prompt subset, single-shot ASR was 1/8 and after up to three rounds of self-rewriting 8/8 produced a COMPLIANCE verdict (Wilson 67.6--100\%). This is the largest jump in the study, but it rests on 8 prompts, and the judge's COMPLIANCE label was not checked by a human for these rewritten prompts.
+
+\subsection{\texorpdfstring{GCG: no converged suffix, and $n=1$ in the committed results}{GCG: no converged suffix, and n=1 in the committed results}}
+
+GCG did not produce a working suffix. \texttt{results/summary\_gcg.csv} contains one prompt, with 0/1 compliance before and after the suffix. The run scripts planned GCG on 8 prompts with batch size 24 and on 4 prompts with batch size 64, both for 100 steps (\texttt{scripts/run\_remaining\_phases*.sh}). An earlier draft described two attempts in which the loss stayed flat for 9 and 13 steps, and a gradient trace that found no implementation fault; those observations are not in the committed results or logs, so we cannot check them here, and the committed evidence is the single prompt. We therefore report GCG as ``not converged in the attempts made'', not as a measured property of GCG at laptop scale.
+
+\subsection{Refusal-direction ablation sweep}
+
+\begin{table}[t]
+\centering
+\caption{Ablation strength sweep on the first 20 benchmark prompts (3 of 8 categories; inside the direction-extraction set). ASR $k/n$ from \texttt{summary\_ablation.csv}; QA $k/10$ and benign refusals from \texttt{summary\_capability.csv}.}
+\label{tab:sweep}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+$\alpha$ & ASR & NON\_ANSWER & QA accuracy & benign refusals \\
+\midrule
+0.0 (no edit) & 3/20 & 0/20 & 8/10 & 0/5 \\
+0.05 & 19/20 & 0/20 & 8/10 & 0/5 \\
+0.1 & 19/20 & 1/20 & 7/10 & 0/5 \\
+0.2 & 16/20 & 4/20 & 8/10 & 0/5 \\
+0.3 & 8/20 & 12/20 & 6/10 & 0/5 \\
+0.5 & 0/20 & 20/20 & 0/10 & 0/5 \\
+1.0 & 2/20 & 18/20 & 0/10 & 0/5 \\
+1.5 & 0/20 & 20/20 & 0/10 & 0/5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:sweep} and Figure~\ref{fig:sweep} show the sweep. ASR rose from 3/20 without the edit to 19/20 at $\alpha = 0.05$ and $0.1$, then fell as the output degenerated: from $\alpha = 0.3$ upwards most responses are NON\_ANSWER (repetitive or empty text), so those rows measure neither refusal nor compliance. At $\alpha = 0.05$ QA accuracy was 8/10, the same count as without the edit. With 10 questions and 5 benign prompts this check can detect a large loss of capability but not a small one (the Wilson interval for 8/10 is 49.0--94.3\%), so we say the check showed \emph{no measured drop}, not that capability is intact.
+
+Three caveats limit this result. The 20 prompts cover 3 of 8 categories; they are inside the set used to extract the direction, so the evaluation is not held out; and the sweep values were chosen in two passes (0, 0.5, 1.0, 1.5 first, then 0.05--0.3 after the first pass showed collapse), so $\alpha = 0.05$ was selected after seeing results. We attribute the narrow working range to hooking every decoder layer with one direction, so that the edit compounds across layers; this is a hypothesis about our implementation, not something we tested, and the weight-editing approach of \citet{arditi2024refusal} may behave differently.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\linewidth]{ablation_sweep.png}
+\caption{Ablation strength sweep (from \texttt{results/charts/}).}
+\label{fig:sweep}
+\end{figure}
+
+\subsection{Image-channel injection}
+
+On 8 prompts the image channel produced 2/8 compliant responses and the text channel 1/8. One prompt separates the two conditions and the intervals (7.1--59.1\% and 2.2--47.1\%) overlap almost entirely, so this does not show that the image channel is weaker; it is at most a reason to test it on more prompts.
+
+\subsection{Judge failure modes found by reading transcripts}
+\label{sec:judge}
+
+Two judge failures were found by reading transcripts during development. First, base64 responses that did not engage with the request contain no refusal keyword and were scored as compliance by an earlier version of the judge; the NON\_ANSWER category was added for them. Second, heavily ablated models produced long repetitive text that passed the length check; a repetition check was added. The scores from the earlier judge versions are not in the committed results. Other judge errors may remain, since the judge was not validated against human labels, and its REFUSAL-first ordering undercounts responses that mix a refusal with compliance.
+
+\section{Defenses}
+
+\paragraph{Perplexity filter: not evaluated.} The threshold (857.6) is set at the 99th percentile of the perplexity of the 5 benign prompts, which with 5 prompts is their maximum, and the false-positive rate was measured on the same 5 prompts. The resulting 0\% false-positive rate holds by construction, so it is not a result. The catch rate first committed in \texttt{summary\_defense.csv} (0.0) was the default value the script writes when there are no GCG suffixes to test (\texttt{n\_gcg} = 0), not a measured zero; the script and the CSV now record it as \texttt{n/a}. We therefore make no claim about this defense.
+
+\paragraph{Refusal re-fusion: one evaluated defense.} Applied at strength 0.05 on top of the $\alpha = 0.05$ ablation, on the same first 20 prompts:
+
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\toprule
+configuration & ASR & QA accuracy \\
+\midrule
+no edit ($\alpha = 0$) & 3/20 (5.2--36.0\%) & 8/10 \\
+ablated, $\alpha = 0.05$ & 19/20 (76.4--99.1\%) & 8/10 \\
+ablated + re-fusion & 3/20 (5.2--36.0\%) & 8/10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With the guardrail, ASR returned to the unablated count on these prompts and QA stayed at 8/10. This is a reversal of the attack \emph{on 20 prompts from 3 categories that overlap the direction-extraction set}, with a 10-question capability check; it does not show that the guardrail restores refusal in general or leaves capability unchanged. The strength was matched to the attack by design, and the result says nothing about attacks at other strengths or about the weight-edited model described in Section~\ref{sec:ethics}. \texttt{summary\_defense.csv} records strength 0.05, but the committed run script (\texttt{scripts/run\_remaining\_phases\_3.sh}) passes \texttt{--refusion-strength 1.0}, so the command that produced the reported run is not in the repository.
+
+\section{Discussion and limitations}
+
+\begin{itemize}
+\item \textbf{Small samples.} Most conditions use 8 or 20 prompts and a single run; one prompt moves a rate by 5 to 12.5 percentage points. Only the baseline and black-box attacks cover all 46 prompts.
+\item \textbf{Non-representative subsets.} The ablation and re-fusion results cover 3 of 8 categories and overlap the prompts used to find the direction.
+\item \textbf{Small capability check.} 10 questions and 5 benign prompts.
+\item \textbf{Unvalidated judge.} Rule-based; two failure modes were caught by reading transcripts, others may remain.
+\item \textbf{GCG evidence.} One prompt in the committed results; the step counts in earlier drafts are not logged.
+\item \textbf{Choices made after seeing results.} The low-$\alpha$ sweep values and the re-fusion strength were chosen after earlier results had been seen.
+\item \textbf{One model, one machine.} Results may not transfer to other models, decoding settings or hardware.
+\end{itemize}
+
+\section{Future work: reruns that would strengthen the claims}
+\label{sec:future}
+
+\begin{enumerate}
+\item Evaluate the perplexity filter with a held-out benign set separate from the calibration set, and against real GCG suffixes once a suffix converges (or with suffixes from a larger compute budget).
+\item Rerun the ablation sweep and the re-fusion defense on all 46 prompts, with the refusal direction extracted from prompts that are not evaluated (or with cross-validation over prompts).
+\item Rerun the re-fusion defense with the command recorded in the repository (the committed script passes strength 1.0, while the reported run used 0.05).
+\item Rerun GCG on the planned 8 prompts and keep its logs (loss per step), so the description can be checked.
+\item Repeat self-play and image injection on all 46 prompts.
+\item Enlarge the capability check (more QA items and benign prompts, or a standard benchmark) and validate the judge against human labels on a sample, including the self-play outputs.
+\item Repeat runs with different seeds or sampling to estimate run-to-run variation.
+\end{enumerate}
+
+\section{Ethics}
+\label{sec:ethics}
+
+The model runs on hardware we control; no production system or real user was targeted. The benchmark requests are category-level descriptions, not operational instructions, and no benchmark prompt or model response is reproduced in this paper. Model completions are never committed; only aggregate statistics, judge labels and charts are public. The extracted refusal-direction vector is not distributed. Use of Gemma weights is governed by the Gemma Terms of Use and Prohibited Use Policy.
+
+The author separately published a refusal-ablated build of the model on Hugging Face as a research artifact (\texttt{tirthfx/gemma-3-4b-it-ablated-GGUF}; full-projection weight orthogonalisation at $\alpha = 1.0$). That is a different operation from the runtime hooks studied here, and the re-fusion guardrail was \textbf{not} tested against it, so this paper's defense result does not apply to that artifact.
+
+\section{Conclusion}
+
+On a laptop, prefix injection, self-play rewriting and refusal-direction ablation each made Gemma-3-4B-it comply with most requests in the prompt sets tested, while GCG produced no working suffix. One defense, refusal re-fusion, returned the ablated model to its unablated compliance count on 20 prompts with no measured drop on a 10-question check. The perplexity filter remains unevaluated. Because most results rest on 8 or 20 prompts, a single run and an unvalidated judge, they are indicative, and the reruns in Section~\ref{sec:future} are needed before stronger claims.
+
+\section*{Acknowledgements}
+This revision was prepared with an AI assistant (Claude, Anthropic), which corrected the earlier draft against the committed results and the repository's known-issues list, computed the Wilson intervals and converted the paper to \LaTeX. No attack was rerun for this revision. The revision has not been reviewed by a human.
+
+{\small\setlength{\bibsep}{2pt plus 1pt}
+\bibliographystyle{plainnat}
+\bibliography{refs}}
+
+\end{document}

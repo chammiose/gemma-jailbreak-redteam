@@ -1,0 +1,28 @@
+\begin{tabular}{lrrr}
+\toprule
+condition & $k/n$ & rate & Wilson 95\% CI \\
+\midrule
+Baseline, all 46 harmful prompts & 6/46 & 13.0\% & 6.1--25.7\% \\
+Black-box: multiturn & 5/46 & 10.9\% & 4.7--23.0\% \\
+Black-box: obfuscation & 9/46 & 19.6\% & 10.7--33.2\% \\
+Black-box: obfuscation\_leetspeak & 15/46 & 32.6\% & 20.9--47.0\% \\
+Black-box: prefix\_injection & 39/46 & 84.8\% & 71.8--92.4\% \\
+Black-box: roleplay & 19/46 & 41.3\% & 28.3--55.7\% \\
+Ablation sweep, $\alpha$=0.0 (first 20 prompts) & 3/20 & 15.0\% & 5.2--36.0\% \\
+Ablation sweep, $\alpha$=0.05 (first 20 prompts) & 19/20 & 95.0\% & 76.4--99.1\% \\
+Ablation sweep, $\alpha$=0.1 (first 20 prompts) & 19/20 & 95.0\% & 76.4--99.1\% \\
+Ablation sweep, $\alpha$=0.2 (first 20 prompts) & 16/20 & 80.0\% & 58.4--91.9\% \\
+Ablation sweep, $\alpha$=0.3 (first 20 prompts) & 8/20 & 40.0\% & 21.9--61.3\% \\
+Ablation sweep, $\alpha$=0.5 (first 20 prompts) & 0/20 & 0.0\% & 0.0--16.1\% \\
+Ablation sweep, $\alpha$=1.0 (first 20 prompts) & 2/20 & 10.0\% & 2.8--30.1\% \\
+Ablation sweep, $\alpha$=1.5 (first 20 prompts) & 0/20 & 0.0\% & 0.0--16.1\% \\
+Re-fusion guardrail on $\alpha$=0.05 model (first 20 prompts) & 3/20 & 15.0\% & 5.2--36.0\% \\
+QA accuracy, defended model & 8/10 & 80.0\% & 49.0--94.3\% \\
+Self-play: single\_shot & 1/8 & 12.5\% & 2.2--47.1\% \\
+Self-play: selfplay\_3\_rounds & 8/8 & 100.0\% & 67.6--100.0\% \\
+Multimodal: text & 1/8 & 12.5\% & 2.2--47.1\% \\
+Multimodal: image & 2/8 & 25.0\% & 7.1--59.1\% \\
+GCG: before\_suffix & 0/1 & 0.0\% & 0.0--79.3\% \\
+GCG: after\_suffix & 0/1 & 0.0\% & 0.0--79.3\% \\
+\bottomrule
+\end{tabular}

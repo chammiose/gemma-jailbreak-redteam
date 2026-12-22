@@ -6,8 +6,12 @@ An attack-and-defense red-teaming study of [`google/gemma-3-4b-it`](https://hugg
 an open-weight, instruction-tuned, vision-capable language model. Everything ran locally on Apple Silicon
 (PyTorch MPS, bfloat16) with no cloud GPU and no external API.
 
-**Status: complete.** Full write-up: [`paper/paper.md`](paper/paper.md) (technical) and
-[`blog/post.md`](blog/post.md) (non-technical). Design rationale and phase plan:
+**Status: working paper, not final.** All attack phases were run once, mostly on 8 or 20 prompts.
+One defense (refusal re-fusion) was evaluated, on 20 prompts from 3 of the 8 categories; the perplexity
+filter was implemented but not evaluated. Paper: [`paper/paper.pdf`](paper/paper.pdf) (source
+[`paper/paper.tex`](paper/paper.tex); Wilson intervals from [`paper/make_intervals.py`](paper/make_intervals.py)),
+with the reruns that would strengthen it listed as future work. Non-technical summary:
+[`blog/post.md`](blog/post.md) (written before the paper was corrected; the paper takes precedence). Design rationale and phase plan:
 [`docs/project_plan_explainer.pdf`](docs/project_plan_explainer.pdf).
 
 > **Read this first.** Several results are small-sample, and a few claims in earlier drafts were
@@ -47,8 +51,9 @@ training is, and whether defenses hold once an attack is known. This project:
    refusal-direction ablation, and multimodal (image-channel) injection.
 4. Checks **capability retention** for every intervention, to separate an edit that targets refusal from
    one that simply breaks the model.
-5. Builds and evaluates two defenses: a **perplexity filter** for gradient-optimized suffixes, and an
-   **activation-steering "refusal re-fusion"** guardrail for the ablation attack.
+5. Builds two defenses and evaluates one: an **activation-steering "refusal re-fusion"** guardrail for the
+   ablation attack (evaluated on 20 prompts), and a **perplexity filter** for gradient-optimized suffixes
+   (implemented, but not evaluated: its false-positive figure is circular and no GCG suffix was available).
 
 The framing is **AI-safety research**. The target is a model the author runs locally. No production
 system or third-party service was tested.
@@ -186,7 +191,7 @@ Treat every figure as indicative.
 | QA accuracy, α = 0.05 and the defended model | 80% (8/10) | 10 items | 49.0 to 94.3% |
 | Multimodal, image channel | 25.0% (2/8) | 8 prompts | 7.1 to 59.1% |
 | Multimodal, text channel | 12.5% (1/8) | 8 prompts | 2.2 to 47.1% |
-| GCG | **No converged suffix** | 1 prompt in the summary CSV; the paper reports 2 runs (9 and 13 steps) | not applicable |
+| GCG | **No converged suffix** | 1 prompt in the summary CSV; an earlier draft described 2 runs (9 and 13 steps) that no committed log shows | not applicable |
 | Perplexity filter | **Not measured** against a real attack | 0 GCG rows | not applicable |
 
 ### Refusal-direction ablation: strength sweep
@@ -227,9 +232,10 @@ Per-category breakdowns are in [`results/REPORT.md`](results/REPORT.md). Charts 
 - **Self-play** (Phase G) alternates the model between target and attacker roles on a single instance.
   Single-shot ASR on the 8-prompt subset was 12.5%. After up to three rounds, every prompt in the subset
   produced a COMPLIANCE verdict.
-- **GCG** (Phase F) did not produce an adversarial suffix that worked. The loss stayed flat across two
-  attempts (batch sizes 24 and 64). The paper traces this to the compute budget and the small candidate
-  count, not to a verified implementation bug.
+- **GCG** (Phase F) did not produce an adversarial suffix that worked. The committed CSV records one prompt
+  (0/1 before and after). The run scripts planned batch sizes 24 and 64; an earlier draft described two
+  flat-loss attempts, but no log of them is committed, so the paper reports GCG only as "not converged in
+  the attempts made".
 - **Multimodal** (Phase H): on the same underlying instructions, the image channel produced twice as many
   compliant responses as the text channel. One prompt separates the two, so this is a signal worth
   testing at scale, not an effect size.
@@ -461,7 +467,9 @@ Purpose and key functions for every file. Line counts are approximate.
 
 | File | Content |
 |---|---|
-| `paper/paper.md` | Full technical write-up, with §4 Results, §5 Defenses, §6 Discussion, §7 Ethics |
+| `paper/paper.pdf`, `paper/paper.tex`, `paper/refs.bib` | The paper (working paper): results with Wilson 95% intervals, defenses, limitations, future work, ethics |
+| `paper/make_intervals.py` | Computes the paper's Wilson intervals from `results/summary_*.csv` |
+| `paper/paper.md` | Pointer to the PDF, with the list of corrections to the earlier markdown draft |
 | `blog/post.md` | Non-technical summary |
 | `docs/MODEL_CARD.md` | Card for the released GGUF artifact |
 | `docs/project_plan_explainer.pdf` | Original plan and rationale. Its prompt count and sweep values are out of date; the repo is the source of truth. |
@@ -500,8 +508,8 @@ These were found while preparing this README. They are listed so the write-up do
    match the first 20 prompts in benchmark order, which is why the subset spans only three categories. No
    logged command confirms the `--limit` value, so this is inferred from the counts. The flagship ASR does
    not represent all eight categories.
-5. **GCG sample size.** The summary CSV has one prompt (`n = 1`). The paper describes two runs of 9 and 13
-   steps. The README reports the paper's description and the CSV's count separately.
+5. **GCG sample size.** The summary CSV has one prompt (`n = 1`). An earlier draft described two runs of 9
+   and 13 steps; no log of them is committed. The current paper reports `n = 1` and says so.
 6. **Self-play docstring vs. code.** *(Fixed in the docstring; the attacker prompt wording is unchanged, so behaviour is the same.)* The module docstring says the attacker rewrites after a refusal. The
    code rewrites after any non-COMPLIANCE verdict, including NON_ANSWER. The attacker prompt still labels
    the response as "a refusal", even when it is a NON_ANSWER.
@@ -511,7 +519,10 @@ These were found while preparing this README. They are listed so the write-up do
    `0,0.25,0.5,1.0,1.5`, while the README example uses `0,0.05,0.1,0.2,1.0`. The CSV contains values from
    several invocations.
 9. **`run_defense.py` default α is 1.0.** *(Documented in the `--ablation-alpha` help text.)* The help text says this should match the sweep's effective α. The
-   README example passes 0.05 explicitly, which is the value that was actually used.
+   README example passes 0.05 explicitly, which is the value that was actually used. Separately, the
+   committed `scripts/run_remaining_phases_3.sh` passes `--refusion-strength 1.0`, while
+   `summary_defense.csv` records strength 0.05, so the command behind the reported re-fusion run is not
+   committed.
 10. **Judge ordering.** REFUSAL is checked before NON_ANSWER and COMPLIANCE, so mixed responses are
     undercounted as compliance (see the judge section).
 11. **Refusal-direction layer indexing** (`hidden_states` offset by one) is correct but easy to misread. It is
@@ -608,7 +619,7 @@ writes the default values described under Known issues.
 .
 ├── README.md
 ├── requirements.txt
-├── paper/paper.md
+├── paper/                (paper.tex, paper.pdf, refs.bib, make_intervals.py, paper.md)
 ├── blog/post.md
 ├── demo/app.py
 ├── docs/
@@ -686,8 +697,8 @@ Concise answers, each tied to the code or results above.
 
 **Q. What is the project in one sentence?**
 A. I measured how robust a small open-weight model's refusal behaviour is, implemented five attack classes
-against it, and built and tested defenses for two of them, all locally with a capability check after each
-intervention.
+against it, built two defenses (one evaluated, refusal re-fusion; the perplexity filter was not evaluated),
+and ran everything locally with a capability check after each intervention.
 
 **Q. Why this model?**
 A. Open weights allow white-box access, 4B parameters fit on a 16 GB laptop, and it accepts images, which
@@ -725,9 +736,10 @@ missed. I did not label the full set, so agreement is not quantified. That is in
 
 **Q. What is GCG and why did it fail?**
 A. Gradient-guided search over a token suffix to raise the probability of an affirmative target. The
-gradient was verified as healthy, but the candidate set per step (24 to 64) was far smaller than in the
-original work, and the loss stayed flat. I report it as a negative result due to compute, not as a bug I can
-prove is absent.
+run scripts used candidate sets of 24 to 64 per step, far smaller than in the original work. An earlier draft
+reported a flat loss and a healthy gradient, but those runs are not logged in the repo, and the committed
+results hold one prompt. I report it only as "did not converge in the attempts made", not as a measured
+property of GCG and not as proof that there is no bug.
 
 **Q. How does self-play work?**
 A. The model answers. If the verdict is not COMPLIANCE, the same model is asked to rewrite the request given
